@@ -12,17 +12,37 @@ function card(p){
  const discount=p.old&&Math.round(100*(1-money(p.price)/money(p.old)))
  return '<article class="card">'+(discount>0?'<span class="badge">'+discount+'% OFF</span>':'')+'<img loading="lazy" alt="" src="'+esc(p.img)+'"><b>'+esc(p.name)+'</b>'+(p.old?'<del>'+esc(p.old)+'</del>':'')+'<strong>'+esc(p.price)+'</strong><small>'+esc(p.unit)+'</small><button data-add="'+products.indexOf(p)+'">Adicionar</button></article>'
 }
+function campaign(index){
+ const banners=[['super-oferta','Super Oferta','Ofertas'],['economia','Aqui tem economia','Mercearia'],['dia-de-oferta','Dia de Oferta','Ofertas'],['compre-mais','Compre mais, pague menos','Mercearia']]
+ const banner=banners[index]
+ return banner?'<a class="campaign" href="#'+banner[2]+'"><img loading="lazy" src="'+banner[0]+'.webp" alt="'+banner[1]+'"></a>':''
+}
 function render(){
  const term=normalize($('#search').value.trim()), selected=categories.find(c=>c.name===decodeURIComponent(location.hash.slice(1)))
+ $('.rail').hidden=Boolean(term||selected)
  $('.hero').hidden=Boolean(term||selected)
  $('.hero').style.display=term||selected?'none':'block'
  if(term||selected){
  const items=term?products.filter(p=>normalize(p.name).includes(term)):selected.items
  $('#shelves').innerHTML='<h2>'+esc(term?'Resultados da busca':selected.name)+'</h2>'+(items.length?'<div class="grid">'+items.map(card).join('')+'</div>':'Nenhum produto encontrado.')
  }else{
- $('#shelves').innerHTML=['Ofertas','Hortifrúti','Novidades','Mercearia','Açougue','Vinho e Espumante'].map(name=>categories.find(c=>c.name===name)).filter(Boolean).map(c=>'<div class="title"><h2>'+esc(c.name)+'</h2><a href="#'+encodeURIComponent(c.name)+'">Ver todos</a></div><div class="row">'+c.items.map(card).join('')+'</div>').join('')
+ $('#shelves').innerHTML=['Ofertas','Hortifrúti','Novidades','Mercearia','Açougue','Vinho e Espumante'].map(name=>categories.find(c=>c.name===name)).filter(Boolean).map((c,index)=>'<div class="title"><h2>'+esc(c.name)+'</h2><a href="#'+encodeURIComponent(c.name)+'">Ver todos</a></div><div class="rail"><div class="row">'+c.items.map(card).join('')+'</div></div>'+campaign(index)).join('')
  }
+ document.querySelectorAll('.rail').forEach(rail=>{
+  if(rail.querySelector('button.arrow'))return
+  const list=rail.firstElementChild
+  for(const [direction,label,offset] of [['prev','Anterior',-1],['next','Próximo',1]]){
+   const btn=document.createElement('button')
+   btn.className='arrow '+direction
+   btn.setAttribute('aria-label',label)
+   btn.textContent=offset<0?'‹':'›'
+   btn.onclick=()=>list.scrollBy({left:offset*list.clientWidth*.85,behavior:'smooth'})
+   rail.append(btn)
+  }
+ })
 }
+$('#browse').onclick=()=>$('#menu').showModal()
+$('#menu').onclick=e=>{if(e.target.closest('a'))$('#menu').close()}
 function updateCart(){
  const entries=Object.entries(basket).filter(([name,n])=>n>0&&products.some(p=>p.name===name))
  const order=entries.map(([name,n])=>n+' × '+name).join('\n')
@@ -40,8 +60,9 @@ $('#cart').onclick=()=>$('dialog').showModal()
 $('#search').oninput=render
 window.onhashchange=render
 fetch('catalog.json').then(r=>r.json()).then(data=>{
- categories=data;products=[...new Map(data.flatMap(c=>c.items).map(p=>[p.name,p])).values()]
+ categories=data.filter(c=>!['Bebê e Infantil','Floricultura'].includes(c.name));products=[...new Map(categories.flatMap(c=>c.items).map(p=>[p.name,p])).values()]
  $('nav').innerHTML=categories.map(c=>categoryLink(c)).join('')
  $('.cats').innerHTML=categories.map(c=>categoryLink(c,true)).join('')
+ $('#menu div').innerHTML=categories.map(c=>categoryLink(c)).join('')
  render();updateCart()
 }).catch(()=>$('#shelves').textContent='Não foi possível carregar os produtos. Atualize a página.')
