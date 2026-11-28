@@ -4,13 +4,19 @@ const money = value => Number(value.replace(/[^0-9,]/g,'').replace(',','.'))
 const format = value => value.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 let categories = [], products = []
-let basket = JSON.parse(localStorage.getItem('motta-cart') || '{}')
+function stored(key, fallback) {
+ try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback }
+}
+let basket = stored('motta-cart', {})
+let profile = stored('motta-profile', null)
+let pendingProduct = null
+let payment = ''
 function categoryLink(c,image=false){
  return '<a href="#'+encodeURIComponent(c.name)+'">'+(image?'<img loading="lazy" alt="" src="'+esc(c.img)+'">':'')+esc(c.name)+'</a>'
 }
 function card(p){
  const discount=p.old&&Math.round(100*(1-money(p.price)/money(p.old)))
- return '<article class="card">'+(discount>0?'<span class="badge">'+discount+'% OFF</span>':'')+'<img loading="lazy" alt="" src="'+esc(p.img)+'"><b>'+esc(p.name)+'</b>'+(p.old?'<del>'+esc(p.old)+'</del>':'')+'<strong>'+esc(p.price)+'</strong><small>'+esc(p.unit)+'</small><button data-add="'+products.indexOf(p)+'">Adicionar</button></article>'
+ return '<article class="card">'+(discount>0?'<span class="badge">'+discount+'% OFF</span>':'')+'<img loading="lazy" alt="" src="'+esc(p.img)+'"><b>'+esc(p.name)+'</b>'+(p.old?'<del>'+esc(p.old)+'</del>':'')+'<strong>'+esc(p.price)+'</strong><small>'+esc(p.unit)+'</small><button data-add="'+products.findIndex(item=>item.name===p.name)+'">Adicionar</button></article>'
 }
 function campaign(index){
  const banners=[['super-oferta','Super Oferta','Ofertas'],['economia','Aqui tem economia','Mercearia'],['dia-de-oferta','Dia de Oferta','Ofertas'],['compre-mais','Compre mais, pague menos','Mercearia']]
@@ -43,20 +49,74 @@ function render(){
 }
 $('#browse').onclick=()=>$('#menu').showModal()
 $('#menu').onclick=e=>{if(e.target.closest('a'))$('#menu').close()}
+const registration = $('#registration')
+const form = $('#profile-form')
+function validProfile(p) {
+ return p && ['name','address','phone'].every(key=>typeof p[key]==='string' && p[key].trim()) &&
+  /^[0-9()+ .-]+$/.test(p.phone) && /^(?:55)?[0-9]{10,11}$/.test(p.phone.replace(/\D/g,''))
+}
+function editProfile(product=null) {
+ pendingProduct=product
+ for(const field of ['name','address','phone']) form.elements[field].value=profile?.[field] || ''
+ registration.showModal()
+}
+function addProduct(name) {
+ if(!validProfile(profile)){editProfile(name);return}
+ basket[name]=(Number(basket[name])||0)+1
+ updateCart()
+}
+form.onsubmit=event=>{
+ event.preventDefault()
+ const data=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]))
+ if(!validProfile(data)){
+  const field=!data.name?'name':!data.address?'address':'phone'
+  const input=form.elements[field]
+  input.setCustomValidity(field==='phone'?'Informe o telefone com DDD.':'Preencha este campo.')
+  input.reportValidity();input.setCustomValidity('');return
+ }
+ profile=data
+ localStorage.setItem('motta-profile',JSON.stringify(data))
+ const name=pendingProduct
+ pendingProduct=null
+ registration.close()
+ if(name)addProduct(name)
+ else updateCart()
+}
+$('#account').onclick=()=>editProfile()
+function cartItems() {
+ return products.filter(p=>Number.isSafeInteger(basket[p.name]) && basket[p.name]>0).map(p=>{
+  const quantity=basket[p.name], cents=Math.round(money(p.price)*100)
+  return {name:p.name,quantity,cents,subtotal:cents*quantity}
+ })
+}
 function updateCart(){
- const entries=Object.entries(basket).filter(([name,n])=>n>0&&products.some(p=>p.name===name))
- const order=entries.map(([name,n])=>n+' × '+name).join('\n')
- $('#cart').textContent='Carrinho ('+entries.reduce((sum,e)=>sum+e[1],0)+')'
- $('#lines').innerHTML=entries.length?entries.map(([name,n])=>'<p><span>'+n+' × '+esc(name)+'</span><button data-remove="'+esc(name)+'" aria-label="Remover uma unidade">−</button></p>').join('')+'<a class="action" href="https://wa.me/5551998486869?text='+encodeURIComponent('Olá! Gostaria de confirmar disponibilidade, valores e entrega para este pedido:\n'+order)+'">Consultar pedido no WhatsApp</a>':'Seu carrinho está vazio.'
+ const items=cartItems(), total=items.reduce((sum,i)=>sum+i.subtotal,0)
+ const count=items.reduce((sum,i)=>sum+i.quantity,0)
+ $('#cart').textContent='Carrinho ('+count+') · '+format(total/100)
+ $('#account').textContent=validProfile(profile)?profile.name.split(/\s+/)[0]:'Meu cadastro'
+ $('#lines').innerHTML=items.length?items.map(i=>`<div class="basket-line"><b>${esc(i.name)}</b><small>${format(i.cents/100)} por unidade de venda</small><div><button data-remove="${esc(i.name)}" aria-label="Diminuir quantidade">−</button> ${i.quantity} <button data-more="${esc(i.name)}" aria-label="Aumentar quantidade">+</button><strong>${format(i.subtotal/100)}</strong></div></div>`).join('')+
+  '<p><b>Total dos produtos</b><strong>'+format(total/100)+'</strong></p><form id="checkout"><fieldset><legend>Forma de pagamento</legend>'+['Pix','Cartão de crédito'].map(method=>'<label><input required type="radio" name="payment" value="'+method+'" '+(method===payment?'checked':'')+'> '+method+'</label>').join('')+'</fieldset><small>Confirme a entrega e combine o pagamento com a loja pelo WhatsApp.</small><button class="action">Enviar pedido pelo WhatsApp</button></form>':'Seu carrinho está vazio.'
  localStorage.setItem('motta-cart',JSON.stringify(basket))
 }
+document.addEventListener('change',e=>{if(e.target.name==='payment')payment=e.target.value})
+document.addEventListener('submit',e=>{
+ if(e.target.id!=='checkout')return
+ e.preventDefault()
+ if(!validProfile(profile)){editProfile();return}
+ const items=cartItems()
+ if(!items.length)return
+ const lines=items.map(i=>i.quantity+' × '+i.name+' — '+format(i.subtotal/100))
+ const msg=['Olá! Gostaria de fazer este pedido:',...lines,'Total dos produtos: '+format(items.reduce((s,i)=>s+i.subtotal,0)/100),'Pagamento: '+payment,'Nome: '+profile.name,'Telefone: '+profile.phone,'Entrega: '+profile.address].join('\n')
+ window.open('https://wa.me/5551998486869?text='+encodeURIComponent(msg),'_blank','noopener')
+})
 document.addEventListener('click',e=>{
  const b=e.target.closest('button')
- if(b?.hasAttribute('data-add')){const name=products[Number(b.dataset.add)].name;basket[name]=(basket[name]||0)+1;updateCart();b.textContent='Adicionado ✓';setTimeout(()=>b.textContent='Adicionar',1000)}
+ if(b?.hasAttribute('data-add'))addProduct(products[Number(b.dataset.add)].name)
+ if(b?.hasAttribute('data-more'))addProduct(b.dataset.more)
  if(b?.hasAttribute('data-remove')){if(--basket[b.dataset.remove]<=0)delete basket[b.dataset.remove];updateCart()}
  if(e.target.closest('a[href^="#"]')){$('#search').value='';setTimeout(render)}
 })
-$('#cart').onclick=()=>$('dialog').showModal()
+$('#cart').onclick=()=>$('#order').showModal()
 $('#search').oninput=render
 window.onhashchange=render
 fetch('catalog.json').then(r=>r.json()).then(data=>{

@@ -9,3 +9,8 @@ button,.cats img,.campaign img{transition:background-color .18s,transform .18s,b
 @media(hover:hover){.card:hover{border-color:#b9cae0;box-shadow:0 5px 15px #081f3b16}.card button:hover,#cart:hover{background:var(--blue)}.arrow:hover{background:#dcedff}.cats a:hover img{transform:scale(1.06)}nav a:hover{text-decoration:underline}.campaign:hover img{transform:scale(1.01)}}
 .campaign{display:block;border-radius:12px;overflow:hidden;margin:22px 0}.campaign img{display:block;width:100%;height:auto}.cats{padding:28px 20px}.title a{font-size:14px;color:var(--navy)}#menu div{display:grid;gap:4px}#menu a{padding:9px;text-decoration:none}#menu{margin:0 auto 0 0;height:100%;max-height:100%;border-radius:0;padding:24px}
 @media(max-width:720px){.departments{gap:8px}.departments button{font-size:13px;padding:8px}.head{min-height:0}.arrow{width:32px;height:32px;font-size:25px}.hero .switch{bottom:2px}.row .card{width:46%;min-width:148px}.cats{padding:16px 8px}.prev{left:3px}.next{right:3px}.campaign{margin:12px 0}.title{margin-top:12px}}
+#registration label,#checkout label{display:block;margin:12px 0}
+#registration input,#registration textarea{display:block;width:100%;border:1px solid #9baabc;border-radius:9px;padding:10px;margin-top:4px;font:inherit}
+#registration textarea{min-height:75px}
+#registration .action,#checkout .action{background:var(--navy);color:white}
+.basket-line{padding:12px 0;border-bottom:1px solid #d7dfe7}.basket-line small{display:block;margin:4px 0}.basket-line strong{float:right;padding-top:8px}#checkout fieldset{border:1px solid #c2cddb;border-radius:10px}#checkout small{display:block;margin-top:12px}
