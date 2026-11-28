@@ -14,3 +14,5 @@ button,.cats img,.campaign img{transition:background-color .18s,transform .18s,b
 #registration textarea{min-height:75px}
 #registration .action,#checkout .action{background:var(--navy);color:white}
 .basket-line{padding:12px 0;border-bottom:1px solid #d7dfe7}.basket-line small{display:block;margin:4px 0}.basket-line strong{float:right;padding-top:8px}#checkout fieldset{border:1px solid #c2cddb;border-radius:10px}#checkout small{display:block;margin-top:12px}
+#receipt{margin:16px auto;max-width:680px;padding:20px;background:#edf5ff;border-radius:14px}#receipt pre{white-space:pre-wrap;font:inherit}#receipt button{background:#123d76;color:white}
+@media print{body>*:not(#receipt){display:none!important}#receipt a,#receipt button{display:none}}

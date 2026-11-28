@@ -95,19 +95,52 @@ function updateCart(){
  $('#cart').textContent='Carrinho ('+count+') · '+format(total/100)
  $('#account').textContent=validProfile(profile)?profile.name.split(/\s+/)[0]:'Meu cadastro'
  $('#lines').innerHTML=items.length?items.map(i=>`<div class="basket-line"><b>${esc(i.name)}</b><small>${format(i.cents/100)} por unidade de venda</small><div><button data-remove="${esc(i.name)}" aria-label="Diminuir quantidade">−</button> ${i.quantity} <button data-more="${esc(i.name)}" aria-label="Aumentar quantidade">+</button><strong>${format(i.subtotal/100)}</strong></div></div>`).join('')+
-  '<p><b>Total dos produtos</b><strong>'+format(total/100)+'</strong></p><form id="checkout"><fieldset><legend>Forma de pagamento</legend>'+['Pix','Cartão de crédito'].map(method=>'<label><input required type="radio" name="payment" value="'+method+'" '+(method===payment?'checked':'')+'> '+method+'</label>').join('')+'</fieldset><small>Confirme a entrega e combine o pagamento com a loja pelo WhatsApp.</small><button class="action">Enviar pedido pelo WhatsApp</button></form>':'Seu carrinho está vazio.'
+  '<p><b>Total dos produtos</b><strong>'+format(total/100)+'</strong></p><form id="checkout"><small>Escolha Pix ou cartão de crédito no pagamento. O comprovante será liberado após a aprovação.</small><button class="action">Ir para pagamento</button><p role="status"></p></form>':'Seu carrinho está vazio.'
  localStorage.setItem('motta-cart',JSON.stringify(basket))
 }
-document.addEventListener('change',e=>{if(e.target.name==='payment')payment=e.target.value})
-document.addEventListener('submit',e=>{
+async function verifyPayment(ref) {
+ const panel=$('#receipt')
+ panel.hidden=false
+ const status=panel.querySelector('p')
+ status.textContent='Consultando pagamento…'
+ try {
+  const response=await fetch('/api/checkout?ref='+encodeURIComponent(ref))
+  const data=await response.json()
+  if(!response.ok)throw Error(data.error||'Tente novamente.')
+  if(data.status!=='approved'){
+   status.textContent=data.status==='rejected'?'Pagamento recusado. Seu carrinho está salvo.':'Pagamento ainda sem confirmação.'
+   return
+  }
+  const items=Array.isArray(data.items)?data.items:[]
+  const details=items.map(i=>i.quantity+' × '+i.name)
+  const customer=data.delivery||{}
+  const text=['Pedido pago #'+data.id,...details,'Total pago: '+format(data.total),'Pagamento: '+data.method,'Data: '+new Date(data.date).toLocaleString('pt-BR'),customer.name,customer.address,customer.phone].join('\n')
+  panel.innerHTML='<h2>Comprovante de pagamento</h2><pre>'+esc(text)+'</pre><button onclick="window.print()">Imprimir comprovante</button> <a target="_blank" rel="noopener" href="https://wa.me/5551998486869?text='+encodeURIComponent(text)+'">Enviar pedido pago à loja</a>'
+  if(localStorage.getItem('motta-checkout-ref')===ref){
+   if(JSON.stringify(basket)===localStorage.getItem('motta-checkout-basket')){basket={};updateCart()}
+   localStorage.removeItem('motta-checkout-ref')
+  }
+ }catch(error){status.textContent=error.message}
+}
+const returnRef=new URLSearchParams(location.search).get('compra')||localStorage.getItem('motta-checkout-ref')
+if(returnRef){
+ $('#receipt button').onclick=()=>verifyPayment(returnRef)
+ verifyPayment(returnRef)
+}
+document.addEventListener('submit',async e=>{
  if(e.target.id!=='checkout')return
  e.preventDefault()
  if(!validProfile(profile)){editProfile();return}
- const items=cartItems()
- if(!items.length)return
- const lines=items.map(i=>i.quantity+' × '+i.name+' — '+format(i.subtotal/100))
- const msg=['Olá! Gostaria de fazer este pedido:',...lines,'Total dos produtos: '+format(items.reduce((s,i)=>s+i.subtotal,0)/100),'Pagamento: '+payment,'Nome: '+profile.name,'Telefone: '+profile.phone,'Entrega: '+profile.address].join('\n')
- window.open('https://wa.me/5551998486869?text='+encodeURIComponent(msg),'_blank','noopener')
+ const button=e.target.querySelector('button'), status=e.target.querySelector('[role=status]')
+ button.disabled=true
+ try{
+  const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile,items:cartItems().map(({name,quantity})=>({name,quantity}))})})
+  const data=await response.json()
+  if(!response.ok)throw Error(data.error||'Pagamento indisponível.')
+  localStorage.setItem('motta-checkout-ref',data.ref)
+  localStorage.setItem('motta-checkout-basket',JSON.stringify(basket))
+  location.assign(data.url)
+ }catch(error){status.textContent=error.message;button.disabled=false}
 })
 document.addEventListener('click',e=>{
  const b=e.target.closest('button')
